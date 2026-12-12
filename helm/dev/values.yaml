@@ -1,0 +1,17 @@
+replicas: 1
+environmentFile:
+  data: |
+    PORT=8080
+    NODE_ENV=production
+    AMQP_OTP_SRV_COMMAND_QUEUE=otp_srv.command.queue
+    AMQP_HOSTNAME=rabbitmq
+    AMQP_PORT=5672
+    DATABASE_HOST=postgresql-rw
+    DATABASE_PORT=5432
+    DATABASE_DATABASE_NAME=otp_srv
+    OTP_DATABASE_SCHEMA=public
+    OTP_TTL_SECONDS=600
+    OTP_MAX_ATTEMPTS=5
+    OTP_ISSUE_COOLDOWN_SECONDS=60
+    OTP_MAX_ISSUES_PER_HOUR=5
+    OTP_MAX_FAILURES_PER_HOUR=20
