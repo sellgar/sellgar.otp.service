@@ -9,11 +9,13 @@ import { OtpCrypto } from '../src/otp/service/otp-crypto';
 import { OtpPolicy } from '../src/otp/service/otp-policy';
 
 const integration = process.env.OTP_INTEGRATION === 'true' ? describe : describe.skip;
-integration('PostgreSQL OTP persistence', () => {
+integration.each(['false', 'true'])('PostgreSQL OTP persistence (development mode %s)', (mode) => {
   const schema = `otp_test_${randomBytes(8).toString('hex')}`;
   const crypto = new OtpCrypto(
     new ConfigService({ OTP_HMAC_KEY: 'integration-only-key-'.repeat(3) }),
   );
+  const policy = new OtpPolicy(new ConfigService({ OTP_DEVELOPMENT_MODE: mode }));
+  const acceptedCode = mode === 'true' ? '000000' : '000123';
   let source: DataSource;
   let repository: OtpRepository;
 
@@ -29,7 +31,7 @@ integration('PostgreSQL OTP persistence', () => {
 
   beforeEach(async () => {
     await source.query('TRUNCATE otp_challenges, otp_recipients RESTART IDENTITY');
-    repository = new OtpRepository(source, crypto, new OtpPolicy(new ConfigService()));
+    repository = new OtpRepository(source, crypto, policy);
   });
 
   afterAll(async () => {
@@ -59,12 +61,34 @@ integration('PostgreSQL OTP persistence', () => {
 
   it('accepts once and preserves the consumed result after repository recreation', async () => {
     const result = await issue();
+    expect(await repository.verify({ requestId: result.requestId, code: acceptedCode })).toEqual({
+      status: 'verified',
+    });
+    const restarted = new OtpRepository(source, crypto, policy);
+    expect(await restarted.verify({ requestId: result.requestId, code: acceptedCode })).toEqual({
+      status: 'already_used',
+    });
+  });
+
+  it('accepts the generated code in both modes', async () => {
+    const result = await issue();
     expect(await repository.verify({ requestId: result.requestId, code: '000123' })).toEqual({
       status: 'verified',
     });
-    const restarted = new OtpRepository(source, crypto, new OtpPolicy(new ConfigService()));
-    expect(await restarted.verify({ requestId: result.requestId, code: '000123' })).toEqual({
-      status: 'already_used',
+  });
+
+  it('gates the universal code by configuration and counts other wrong codes', async () => {
+    const result = await issue();
+    expect(await repository.verify({ requestId: result.requestId, code: '999999' })).toEqual({
+      status: 'invalid_code',
+    });
+    expect(await repository.verify({ requestId: result.requestId, code: '000000' })).toEqual({
+      status: mode === 'true' ? 'verified' : 'invalid_code',
+    });
+    const [row] = await source.query('SELECT attempts, status FROM otp_challenges');
+    expect(row).toEqual({
+      attempts: mode === 'true' ? 1 : 2,
+      status: mode === 'true' ? 'verified' : 'pending',
     });
   });
 
@@ -72,7 +96,7 @@ integration('PostgreSQL OTP persistence', () => {
     const result = await issue();
     const results = await Promise.all(
       Array.from({ length: 12 }, () =>
-        repository.verify({ requestId: result.requestId, code: '000123' }),
+        repository.verify({ requestId: result.requestId, code: acceptedCode }),
       ),
     );
     expect(results.filter((item) => item.status === 'verified')).toHaveLength(1);
@@ -86,7 +110,7 @@ integration('PostgreSQL OTP persistence', () => {
         repository.verify({ requestId: result.requestId, code: '000124' }),
       ),
     );
-    expect(await repository.verify({ requestId: result.requestId, code: '000123' })).toEqual({
+    expect(await repository.verify({ requestId: result.requestId, code: acceptedCode })).toEqual({
       status: 'attempts_exceeded',
     });
     const [row] = await source.query('SELECT attempts, status FROM otp_challenges');
@@ -100,7 +124,7 @@ integration('PostgreSQL OTP persistence', () => {
     await source.query(
       "UPDATE otp_challenges SET created_at = clock_timestamp() - interval '20 minutes', expires_at = clock_timestamp() - interval '1 minute'",
     );
-    expect(await repository.verify({ requestId: result.requestId, code: '000123' })).toEqual({
+    expect(await repository.verify({ requestId: result.requestId, code: acceptedCode })).toEqual({
       status: 'expired',
     });
     const [limit] = await source.query('SELECT failed_count FROM otp_recipients');
@@ -109,7 +133,7 @@ integration('PostgreSQL OTP persistence', () => {
 
   it('returns not_found for an unknown request', async () => {
     expect(
-      await repository.verify({ requestId: crypto.createRequestId(), code: '000123' }),
+      await repository.verify({ requestId: crypto.createRequestId(), code: acceptedCode }),
     ).toEqual({ status: 'not_found' });
   });
 
@@ -143,7 +167,7 @@ integration('PostgreSQL OTP persistence', () => {
   it('enforces shared failure limits across challenges', async () => {
     const result = await issue();
     await source.query('UPDATE otp_recipients SET failed_count = 20');
-    expect(await repository.verify({ requestId: result.requestId, code: '000123' })).toEqual({
+    expect(await repository.verify({ requestId: result.requestId, code: acceptedCode })).toEqual({
       status: 'rate_limited',
     });
     await source.query(
@@ -169,7 +193,7 @@ integration('PostgreSQL OTP persistence', () => {
     await source.query(
       "UPDATE otp_recipients SET failed_count = 20, issued_count = 5, last_issued_at = clock_timestamp() - interval '2 hours', window_started_at = clock_timestamp() - interval '2 hours'",
     );
-    expect(await repository.verify({ requestId: result.requestId, code: '000123' })).toEqual({
+    expect(await repository.verify({ requestId: result.requestId, code: acceptedCode })).toEqual({
       status: 'verified',
     });
     expect((await issue()).status).toBe('issued');
