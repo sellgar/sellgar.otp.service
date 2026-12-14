@@ -17,6 +17,10 @@ Helm release `otp-service`, image `ghcr.io/sellgar/sellgar.otp.service`.
 несекретные настройки. Credentials поступают из `otp-database` (username/password),
 `otp-auth` (hmac-key), `rabbitmq-default-user`. Pull — существующий `ghcr-pull`.
 
+В dev включён `OTP_DEVELOPMENT_MODE=true`: проверка принимает сгенерированный код
+или `000000`, сохраняя срок действия, однократность и лимиты попыток. Общий default
+остаётся `false`; production values этот режим не включают.
+
 Платформенная подготовка в infrastructure:
 
 1. Сохранить созданную пользователем БД `otp_srv`; проверить ее владельца и таблицы
