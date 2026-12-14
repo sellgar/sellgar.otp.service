@@ -10,7 +10,7 @@ RabbitMQ request/reply, очередь `otp_srv.command.queue`. PostgreSQL — `
 // { cmd: 'otp.issue' }
 { channel: 'email' | 'sms', recipient: string }
 // Ответ:
-{ status: 'issued', requestId: string, expiresAt: string }
+{ status: 'issued', requestId: string, expiresAt: string, retryAt: string }
 // либо:
 { status: 'rate_limited', retryAt: string }
 

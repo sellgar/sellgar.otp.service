@@ -16,7 +16,7 @@ interface RecipientLimit {
 }
 
 export type IssueOtpResult =
-  | { status: 'issued'; requestId: string; expiresAt: string }
+  | { status: 'issued'; requestId: string; expiresAt: string; retryAt: string }
   | { status: 'rate_limited'; retryAt: string };
 
 @Injectable()
@@ -76,7 +76,12 @@ export class OtpRepository {
         [recipientKey, now],
       );
 
-      return { status: 'issued', requestId, expiresAt: expiresAt.toISOString() };
+      return {
+        status: 'issued',
+        requestId,
+        expiresAt: expiresAt.toISOString(),
+        retryAt: new Date(now.getTime() + this.policy.issueCooldownSeconds * 1000).toISOString(),
+      };
     });
   }
 

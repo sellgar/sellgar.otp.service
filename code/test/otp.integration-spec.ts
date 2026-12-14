@@ -50,7 +50,7 @@ integration.each(['false', 'true'])('PostgreSQL OTP persistence (development mod
 
   it('stores only MACs and returns neither the code nor internal database ID', async () => {
     const result = await issue();
-    expect(Object.keys(result).sort()).toEqual(['expiresAt', 'requestId', 'status']);
+    expect(Object.keys(result).sort()).toEqual(['expiresAt', 'requestId', 'retryAt', 'status']);
     const [row] = await source.query('SELECT * FROM otp_challenges');
     expect(row.request_id).toBe(result.requestId);
     expect(row.id).not.toBe(result.requestId);

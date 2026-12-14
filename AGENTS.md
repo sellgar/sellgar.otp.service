@@ -26,3 +26,5 @@
 - Проверки: unit, format:check, build, PostgreSQL + RMQ integration, Helm render,
   Docker application/migration и runtime smoke. Деплой подтверждается готовой
   репликой, digest, миграцией и командой через RabbitMQ, а не наличием YAML.
+
+- Успешный otp.issue возвращает также retryAt — серверный момент окончания cooldown для повторной выдачи. Существующие requestId/expiresAt и семантика проверки сохраняются.
